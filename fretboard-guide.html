@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fretboard Navigator</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0b07;
+    --surface: #1a1408;
+    --fretboard: #1c1105;
+    --wood-light: #2d1e08;
+    --wood-dark: #150d03;
+    --gold: #c8922a;
+    --gold-light: #e8b84b;
+    --gold-dim: #7a5618;
+    --cream: #f5e8cc;
+    --muted: #7a6a4f;
+    --highlight: #ff7f2a;
+    --octave-color: #4ecdc4;
+    --string-color: #d4af72;
+    --fret-color: #888060;
+    --inlay: #3a2a10;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--cream);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.5;
+  }
+
+  header {
+    padding: 36px 40px 24px;
+    border-bottom: 1px solid #2a1f08;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 52px;
+    letter-spacing: 4px;
+    color: var(--gold);
+    line-height: 1;
+    text-shadow: 0 0 40px rgba(200,146,42,0.3);
+  }
+
+  .logo span {
+    color: var(--cream);
+    opacity: 0.9;
+  }
+
+  .subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding-bottom: 6px;
+  }
+
+  .main {
+    padding: 32px 40px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* SECTION TITLES */
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 3px;
+    color: var(--gold);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--gold-dim), transparent);
+  }
+  .section-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 20px;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 1px;
+  }
+
+  /* CONTROLS */
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 28px;
+    align-items: center;
+  }
+
+  .ctrl-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-right: 4px;
+  }
+
+  .note-btn {
+    background: var(--wood-light);
+    border: 1px solid #3a2a10;
+    color: var(--cream);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    padding: 6px 14px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.15s;
+    letter-spacing: 1px;
+  }
+  .note-btn:hover { border-color: var(--gold); color: var(--gold); }
+  .note-btn.active {
+    background: var(--gold);
+    color: #0e0b07;
+    border-color: var(--gold);
+    font-weight: 500;
+  }
+
+  .toggle-btn {
+    background: transparent;
+    border: 1px solid var(--gold-dim);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    padding: 6px 14px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.15s;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .toggle-btn.active {
+    border-color: var(--octave-color);
+    color: var(--octave-color);
+    background: rgba(78,205,196,0.08);
+  }
+  .toggle-btn:hover { border-color: var(--cream); color: var(--cream); }
+
+  /* FRETBOARD */
+  .fretboard-wrap {
+    overflow-x: auto;
+    padding-bottom: 12px;
+    margin-bottom: 40px;
+  }
+
+  .fretboard-container {
+    min-width: 860px;
+    position: relative;
+  }
+
+  /* String labels */
+  .string-labels {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    left: 0;
+    top: 32px;
+    gap: 0;
+  }
+
+  .fretboard-inner {
+    margin-left: 50px;
+  }
+
+  /* Fret numbers */
+  .fret-numbers {
+    display: flex;
+    margin-left: 4px;
+    margin-bottom: 8px;
+  }
+
+  .fret-num {
+    flex: 1;
+    text-align: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  /* The actual board */
+  .fretboard {
+    background: linear-gradient(180deg, var(--wood-dark) 0%, var(--fretboard) 30%, var(--wood-light) 70%, var(--wood-dark) 100%);
+    border-radius: 6px;
+    padding: 10px 0;
+    border: 1px solid #3a2a10;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.5), 0 4px 24px rgba(0,0,0,0.4);
+    position: relative;
+  }
+
+  /* Fret lines (columns) */
+  .fret-lines {
+    position: absolute;
+    top: 0; bottom: 0;
+    left: 0; right: 0;
+    display: flex;
+    pointer-events: none;
+  }
+
+  .fret-line-open {
+    width: 5px;
+    background: #c8922a44;
+    flex-shrink: 0;
+  }
+
+  .fret-line-spacer { flex: 1; }
+
+  .fret-line {
+    width: 2px;
+    background: linear-gradient(180deg, transparent 4px, #a09050 8px, #c8b06060 40%, #a09050 calc(100% - 8px), transparent calc(100% - 4px));
+    flex-shrink: 0;
+  }
+
+  /* Inlay dots */
+  .inlay-row {
+    position: absolute;
+    bottom: -26px;
+    left: 0; right: 0;
+    display: flex;
+    pointer-events: none;
+  }
+
+  .inlay-spacer { flex: 1; }
+
+  .inlay-dot {
+    width: 2px;
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .inlay-dot::after {
+    content: '●';
+    color: var(--gold-dim);
+    font-size: 10px;
+  }
+
+  .inlay-dot.double::after { color: var(--gold); }
+  .inlay-dot.empty::after { content: ''; }
+
+  /* Strings grid */
+  .strings-grid {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    z-index: 2;
+  }
+
+  .string-row {
+    display: flex;
+    align-items: center;
+    height: 46px;
+    position: relative;
+  }
+
+  /* String line */
+  .string-row::before {
+    content: '';
+    position: absolute;
+    left: 0; right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: 1;
+  }
+  /* String thicknesses — tab order: high e on top (thinnest), low E on bottom (thickest) */
+  .string-row[data-str="0"]::before { height: 0.75px; background: linear-gradient(90deg, #ccc, #fff, #ccc); }
+  .string-row[data-str="1"]::before { height: 1px; background: linear-gradient(90deg, #bbb, #eee, #bbb); }
+  .string-row[data-str="2"]::before { height: 1.5px; background: linear-gradient(90deg, #aaa, #ddd, #aaa); }
+  .string-row[data-str="3"]::before { height: 2px; background: linear-gradient(90deg, #999, #ccc, #999); }
+  .string-row[data-str="4"]::before { height: 2.5px; background: linear-gradient(90deg, #888, #bbb, #888); }
+  .string-row[data-str="5"]::before { height: 3px; background: linear-gradient(90deg, #777, #aaa, #777); }
+
+  /* Fret cells */
+  .fret-cell {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 3;
+    cursor: pointer;
+  }
+
+  .fret-cell.open {
+    width: 50px;
+    flex: none;
+  }
+
+  .note-dot {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all 0.2s;
+    background: var(--wood-light);
+    border: 1.5px solid #3a2800;
+    color: transparent;
+    user-select: none;
+  }
+
+  .fret-cell:hover .note-dot {
+    background: #2d1f08;
+    border-color: var(--gold-dim);
+    color: var(--muted);
+    transform: scale(1.05);
+  }
+
+  /* States */
+  .note-dot.show-all {
+    background: var(--wood-dark);
+    border-color: var(--gold-dim);
+    color: var(--muted);
+  }
+
+  .note-dot.highlighted {
+    background: var(--gold);
+    border-color: var(--gold-light);
+    color: #0e0b07;
+    transform: scale(1.15);
+    box-shadow: 0 0 12px rgba(200,146,42,0.5), 0 0 24px rgba(200,146,42,0.2);
+  }
+
+  .note-dot.octave-mark {
+    border-color: var(--octave-color) !important;
+    box-shadow: 0 0 10px rgba(78,205,196,0.4) !important;
+  }
+
+  .note-dot.root-note {
+    background: var(--highlight) !important;
+    border-color: #ff9f5a !important;
+    color: #0e0b07 !important;
+    box-shadow: 0 0 14px rgba(255,127,42,0.6) !important;
+  }
+
+  /* String label on left */
+  .str-label {
+    position: absolute;
+    left: -50px;
+    width: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .str-name {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 20px;
+    color: var(--gold);
+    letter-spacing: 1px;
+  }
+
+  .str-tuning {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    color: var(--muted);
+    padding-bottom: 1px;
+  }
+
+  /* OCTAVE PATTERNS SECTION */
+  .patterns-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+    margin-bottom: 40px;
+  }
+
+  .pattern-card {
+    background: var(--surface);
+    border: 1px solid #2a1f08;
+    border-radius: 8px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pattern-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+
+  .pattern-card.teal::before { background: linear-gradient(90deg, transparent, var(--octave-color), transparent); }
+  .pattern-card.orange::before { background: linear-gradient(90deg, transparent, var(--highlight), transparent); }
+
+  .pattern-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 18px;
+    letter-spacing: 2px;
+    color: var(--gold);
+    margin-bottom: 4px;
+  }
+
+  .pattern-card.teal .pattern-title { color: var(--octave-color); }
+  .pattern-card.orange .pattern-title { color: var(--highlight); }
+
+  .pattern-desc {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 16px;
+    line-height: 1.5;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* Mini fretboard for patterns */
+  .mini-board {
+    display: grid;
+    gap: 0;
+    background: var(--fretboard);
+    border-radius: 4px;
+    padding: 8px 12px;
+    border: 1px solid #2a1a04;
+  }
+
+  .mini-row {
+    display: flex;
+    gap: 0;
+    height: 32px;
+    align-items: center;
+    position: relative;
+  }
+
+  .mini-row::before {
+    content: '';
+    position: absolute;
+    left: 0; right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    background: #888;
+    pointer-events: none;
+  }
+  .mini-row:nth-child(1)::before { height: 2.5px; }
+  .mini-row:nth-child(2)::before { height: 2px; }
+  .mini-row:nth-child(3)::before { height: 1.5px; }
+  .mini-row:nth-child(4)::before { height: 1px; }
+  .mini-row:nth-child(5)::before { height: 0.75px; }
+
+  .mini-fret {
+    flex: 1;
+    height: 100%;
+    border-right: 1px solid #555;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 2;
+  }
+
+  .mini-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  .mini-dot.root { background: var(--highlight); color: #0e0b07; }
+  .mini-dot.octave { background: transparent; border: 2px solid var(--octave-color); color: var(--octave-color); }
+  .mini-dot.empty { background: transparent; }
+
+  .pattern-rule {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: rgba(255,255,255,0.03);
+    border-radius: 4px;
+    border-left: 2px solid var(--gold);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--cream);
+    line-height: 1.6;
+  }
+
+  .pattern-card.teal .pattern-rule { border-left-color: var(--octave-color); }
+  .pattern-card.orange .pattern-rule { border-left-color: var(--highlight); }
+
+  .highlight-text { color: var(--gold); font-weight: 500; }
+  .teal-text { color: var(--octave-color); }
+  .orange-text { color: var(--highlight); }
+
+  /* STRING LOGIC SECTION */
+  .string-logic {
+    background: var(--surface);
+    border: 1px solid #2a1f08;
+    border-radius: 8px;
+    padding: 28px;
+    margin-bottom: 40px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .string-logic::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(200,146,42,0.05) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .string-chain {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0;
+    margin-bottom: 24px;
+    overflow-x: auto;
+  }
+
+  .string-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 18px;
+    background: var(--wood-light);
+    border: 1px solid #3a2a10;
+    border-radius: 6px;
+    min-width: 70px;
+  }
+
+  .string-node.accent {
+    background: rgba(200,146,42,0.12);
+    border-color: var(--gold);
+  }
+
+  .string-node .s-name {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 26px;
+    color: var(--gold);
+    line-height: 1;
+  }
+
+  .string-node.accent .s-name { color: var(--gold-light); }
+
+  .string-node .s-note {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .chain-arrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 6px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    text-align: center;
+    gap: 2px;
+  }
+
+  .chain-arrow .arrow { color: var(--gold); font-size: 18px; }
+  .chain-arrow.exception .arrow { color: var(--highlight); }
+  .chain-arrow.exception .arrow-label { color: var(--highlight); }
+
+  .string-rules {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+  }
+
+  .rule-item {
+    padding: 12px 14px;
+    background: rgba(255,255,255,0.02);
+    border-radius: 6px;
+    border-left: 2px solid var(--gold-dim);
+  }
+
+  .rule-item.highlight-rule { border-left-color: var(--gold); }
+
+  .rule-item p {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .rule-item strong {
+    color: var(--cream);
+    font-weight: 500;
+  }
+
+  /* LEGEND */
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 32px;
+    padding: 16px 20px;
+    background: var(--surface);
+    border-radius: 6px;
+    border: 1px solid #2a1f08;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .inlay-wrap {
+    margin-top: 26px;
+    display: flex;
+    margin-left: 50px;
+    margin-right: 0;
+  }
+
+  /* Footer */
+  footer {
+    text-align: center;
+    padding: 24px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    border-top: 1px solid #1a1408;
+  }
+
+  .show-all-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    background: none;
+    border: none;
+    padding: 0;
+  }
+
+  .show-all-toggle input { cursor: pointer; accent-color: var(--gold); }
+
+  @media (max-width: 600px) {
+    header { padding: 24px 20px 16px; }
+    .logo { font-size: 38px; }
+    .main { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Fret<span>board</span> Navigator</div>
+    <div style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:2px;margin-top:4px;">STANDARD TUNING · E A D G B E</div>
+  </div>
+  <div class="subtitle">Click any note to highlight all positions</div>
+</header>
+
+<div class="main">
+
+  <!-- INTERACTIVE FRETBOARD -->
+  <div class="section-title">Interactive Fretboard</div>
+  <div class="section-sub">Click a note to find all instances · 12 frets · Open through 12th</div>
+
+  <div class="controls">
+    <span class="ctrl-label">Highlight:</span>
+    <div id="note-buttons"></div>
+    <button class="toggle-btn" id="octave-toggle" onclick="toggleOctave()">◎ Show Octave Links</button>
+    <button class="show-all-toggle" onclick="toggleShowAll()">
+      <input type="checkbox" id="show-all-cb"> Show all note names
+    </button>
+    <button class="toggle-btn" onclick="clearSelection()" style="margin-left:auto;">✕ Clear</button>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-dot" style="background:var(--highlight);"></div>
+      Selected note
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:var(--gold);"></div>
+      Same note (other octaves)
+    </div>
+    <div class="legend-dot" style="background:transparent;border:2px solid var(--octave-color);border-radius:50%;width:20px;height:20px;flex-shrink:0;"></div>
+    <div style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);">Octave link active</div>
+  </div>
+
+  <div class="fretboard-wrap">
+    <div class="fretboard-container" id="fretboard-container">
+      <!-- Generated by JS -->
+    </div>
+  </div>
+
+  <!-- OCTAVE PATTERNS -->
+  <div class="section-title">Octave Shapes</div>
+  <div class="section-sub">Learn these 3 shapes to instantly find octaves anywhere on the neck</div>
+
+  <div class="patterns-grid">
+
+    <div class="pattern-card">
+      <div class="pattern-title">Shape 1 · Same String</div>
+      <div class="pattern-desc">The universal rule — always works regardless of string</div>
+      <div class="mini-board" style="grid-template-rows: repeat(3,32px);">
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot root">A</div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot octave">A</div></div>
+        </div>
+      </div>
+      <div class="pattern-rule">
+        Any note + <span class="highlight-text">12 frets</span> on the same string = exact octave.<br>
+        Works everywhere. No exceptions.
+      </div>
+    </div>
+
+    <div class="pattern-card teal">
+      <div class="pattern-title">Shape 2 · E & A Strings</div>
+      <div class="pattern-desc">From low E or A string — the most common octave jump</div>
+      <div class="mini-board">
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot octave">A</div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+        </div>
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+        </div>
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot root" style="background:var(--highlight)">A</div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+        </div>
+      </div>
+      <div class="pattern-rule" style="border-left-color:var(--octave-color)">
+        From E or A string: go <span class="teal-text">down 2 strings</span>, move <span class="teal-text">2 frets forward</span>.<br>
+        E(6th) → D(4th) string · A(5th) → G(3rd) string.
+      </div>
+    </div>
+
+    <div class="pattern-card orange">
+      <div class="pattern-title">Shape 3 · D & G Strings</div>
+      <div class="pattern-desc">The B-string exception shifts things by 1 fret</div>
+      <div class="mini-board">
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot octave">D</div></div>
+        </div>
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+        </div>
+        <div class="mini-row">
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot root" style="background:var(--highlight)">D</div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+          <div class="mini-fret"><div class="mini-dot empty"></div></div>
+        </div>
+      </div>
+      <div class="pattern-rule" style="border-left-color:var(--highlight)">
+        From D or G string: go <span class="orange-text">down 2 strings</span>, move <span class="orange-text">3 frets forward</span>.<br>
+        D(4th) → B(2nd) · G(3rd) → e(1st). B string is tuned a half-step lower — adds 1 fret.
+      </div>
+    </div>
+
+  </div>
+
+  <!-- STRING RELATIONSHIPS -->
+  <div class="section-title">The E & A Key · Know Two, Find All</div>
+  <div class="section-sub">Every string is tuned a perfect 4th (5 frets) apart — except G to B (4 frets)</div>
+
+  <div class="string-logic">
+    <div class="string-chain">
+      <div class="string-node accent">
+        <div class="s-name">E</div>
+        <div class="s-note">LOW · E2</div>
+      </div>
+      <div class="chain-arrow">
+        <div class="arrow">→</div>
+        <div class="arrow-label">+5 frets</div>
+      </div>
+      <div class="string-node accent">
+        <div class="s-name">A</div>
+        <div class="s-note">A2</div>
+      </div>
+      <div class="chain-arrow">
+        <div class="arrow">→</div>
+        <div class="arrow-label">+5 frets</div>
+      </div>
+      <div class="string-node">
+        <div class="s-name">D</div>
+        <div class="s-note">D3</div>
+      </div>
+      <div class="chain-arrow">
+        <div class="arrow">→</div>
+        <div class="arrow-label">+5 frets</div>
+      </div>
+      <div class="string-node">
+        <div class="s-name">G</div>
+        <div class="s-note">G3</div>
+      </div>
+      <div class="chain-arrow exception">
+        <div class="arrow">→</div>
+        <div class="arrow-label orange-text">+4 frets ⚠</div>
+      </div>
+      <div class="string-node">
+        <div class="s-name">B</div>
+        <div class="s-note">B3</div>
+      </div>
+      <div class="chain-arrow">
+        <div class="arrow">→</div>
+        <div class="arrow-label">+5 frets</div>
+      </div>
+      <div class="string-node accent">
+        <div class="s-name">E</div>
+        <div class="s-note">HIGH · E4</div>
+      </div>
+    </div>
+
+    <div class="string-rules">
+      <div class="rule-item highlight-rule">
+        <p><strong>D string = A string shifted</strong><br>D string fret X = A string fret X+5.<br>Ex: D open = A string fret 5 (both = D)</p>
+      </div>
+      <div class="rule-item highlight-rule">
+        <p><strong>High E = Low E exactly</strong><br>Every note repeats on the same fret, 2 octaves higher</p>
+      </div>
+      <div class="rule-item">
+        <p><strong>G string = D string shifted</strong><br>G string fret X = D string fret X+5.<br>Ex: G open = D string fret 5 (both = G)</p>
+      </div>
+      <div class="rule-item" style="border-left-color:var(--highlight)">
+        <p><strong>B string exception ⚠</strong><br>B string fret X = G string fret X+4 (not 5).<br>Ex: B open = G string fret 4 (both = B)</p>
+      </div>
+      <div class="rule-item">
+        <p><strong>Natural notes on E string</strong><br>Open=E, 1=F, 3=G, 5=A, 7=B, 8=C, 10=D, 12=E</p>
+      </div>
+      <div class="rule-item">
+        <p><strong>Natural notes on A string</strong><br>Open=A, 2=B, 3=C, 5=D, 7=E, 8=F, 10=G, 12=A</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>FRETBOARD NAVIGATOR · STANDARD TUNING E A D G B E · 12-FRET REFERENCE</footer>
+
+<script>
+const NOTES = ['E','F','F#','G','G#','A','A#','B','C','C#','D','D#'];
+const STRINGS = [
+  { name: 'e', tuning: 'E4', offset: 24, label: '1st' },
+  { name: 'B', tuning: 'B3', offset: 19, label: '2nd' },
+  { name: 'G', tuning: 'G3', offset: 15, label: '3rd' },
+  { name: 'D', tuning: 'D3', offset: 10, label: '4th' },
+  { name: 'A', tuning: 'A2', offset: 5, label: '5th' },
+  { name: 'E', tuning: 'E2', offset: 0, label: '6th' },
+];
+
+// Inlay positions
+const INLAY_FRETS = new Set([3, 5, 7, 9, 12]);
+const DOUBLE_INLAY = new Set([12]);
+
+let selectedNote = null;
+let showOctave = false;
+let showAllNames = false;
+
+function getNoteAt(stringIdx, fret) {
+  return NOTES[(STRINGS[stringIdx].offset + fret) % 12];
+}
+
+function renderFretboard() {
+  const container = document.getElementById('fretboard-container');
+  const FRETS = 13; // 0 to 12
+
+  let html = `<div style="position:relative;">`;
+
+  // String labels container
+  html += `<div style="position:absolute;left:0;top:0;bottom:0;width:50px;z-index:10;display:flex;flex-direction:column;justify-content:center;gap:0;">`;
+  STRINGS.forEach((s, i) => {
+    const isKey = (i === 0 || i === 4 || i === 5);
+    html += `<div style="height:46px;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;gap:3px;">
+      <span style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);padding-bottom:2px;">${s.tuning}</span>
+      <span style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:${isKey ? 'var(--gold-light)' : 'var(--gold)'};line-height:1;">${s.name}</span>
+    </div>`;
+  });
+  html += `</div>`;
+
+  // Fret numbers
+  html += `<div style="margin-left:50px;">`;
+  html += `<div style="display:flex;margin-bottom:6px;">`;
+  html += `<div style="width:40px;text-align:center;font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);flex-shrink:0;">O</div>`;
+  for (let f = 1; f <= 12; f++) {
+    html += `<div style="flex:1;text-align:center;font-family:'DM Mono',monospace;font-size:11px;color:${INLAY_FRETS.has(f) ? 'var(--gold)' : 'var(--muted)'};">${f}</div>`;
+  }
+  html += `</div>`;
+
+  // The actual fretboard
+  html += `<div class="fretboard">`;
+
+  // Fret lines overlay
+  html += `<div class="fret-lines">`;
+  html += `<div style="width:40px;flex-shrink:0;border-right:4px solid var(--gold-dim);"></div>`;
+  for (let f = 1; f <= 12; f++) {
+    html += `<div style="flex:1;"></div>`;
+    html += `<div style="width:2px;background:linear-gradient(180deg,transparent 4px,#a09050 8px,#c8b06060 40%,#a09050 calc(100% - 8px),transparent calc(100% - 4px));flex-shrink:0;"></div>`;
+  }
+  html += `</div>`;
+
+  // String rows
+  html += `<div class="strings-grid">`;
+  STRINGS.forEach((s, si) => {
+    html += `<div class="string-row" data-str="${si}" style="display:flex;">`;
+
+    for (let f = 0; f < FRETS; f++) {
+      const note = getNoteAt(si, f);
+      const isOpen = f === 0;
+      html += `<div class="fret-cell ${isOpen ? 'open' : ''}" 
+        data-note="${note}" data-string="${si}" data-fret="${f}"
+        onclick="onFretClick('${note}', ${si}, ${f})"
+        style="${isOpen ? 'width:40px;flex:none;' : 'flex:1;'}">
+        <div class="note-dot" id="dot-${si}-${f}" data-note="${note}">${note}</div>
+      </div>`;
+    }
+    html += `</div>`;
+  });
+  html += `</div>`;
+
+  html += `</div>`; // fretboard
+
+  // Inlay dots below
+  html += `<div style="display:flex;margin-top:8px;margin-left:40px;">`;
+  for (let f = 1; f <= 12; f++) {
+    const hasDot = INLAY_FRETS.has(f);
+    const isDouble = DOUBLE_INLAY.has(f);
+    html += `<div style="flex:1;text-align:center;color:${isDouble ? 'var(--gold)' : 'var(--gold-dim)'};font-size:10px;">`;
+    if (hasDot) html += isDouble ? '●●' : '●';
+    html += `</div>`;
+    html += `<div style="width:2px;"></div>`;
+  }
+  html += `</div>`;
+
+  html += `</div></div>`;
+  container.innerHTML = html;
+  updateDots();
+}
+
+function onFretClick(note, strIdx, fret) {
+  if (selectedNote === note) {
+    selectedNote = null;
+  } else {
+    selectedNote = note;
+    // Sync the note button
+    document.querySelectorAll('.note-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.note === note);
+    });
+  }
+  updateDots();
+}
+
+function updateDots() {
+  const dots = document.querySelectorAll('.note-dot');
+  dots.forEach(dot => {
+    const note = dot.dataset.note;
+    dot.classList.remove('highlighted', 'root-note', 'octave-mark', 'show-all');
+
+    if (showAllNames) dot.classList.add('show-all');
+
+    if (selectedNote) {
+      if (note === selectedNote) {
+        dot.classList.add('highlighted');
+        dot.style.color = '';
+      }
+    } else {
+      dot.style.color = showAllNames ? '' : '';
+    }
+  });
+
+  if (selectedNote) {
+    document.querySelectorAll('.note-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.note === selectedNote);
+    });
+  } else {
+    document.querySelectorAll('.note-btn').forEach(b => b.classList.remove('active'));
+  }
+}
+
+function toggleOctave() {
+  showOctave = !showOctave;
+  document.getElementById('octave-toggle').classList.toggle('active', showOctave);
+  updateDots();
+}
+
+function toggleShowAll() {
+  showAllNames = !showAllNames;
+  document.getElementById('show-all-cb').checked = showAllNames;
+
+  document.querySelectorAll('.note-dot').forEach(dot => {
+    dot.classList.toggle('show-all', showAllNames);
+  });
+}
+
+function clearSelection() {
+  selectedNote = null;
+  updateDots();
+}
+
+function buildNoteButtons() {
+  const container = document.getElementById('note-buttons');
+  container.style.display = 'flex';
+  container.style.gap = '6px';
+  container.style.flexWrap = 'wrap';
+
+  NOTES.forEach(note => {
+    const btn = document.createElement('button');
+    btn.className = 'note-btn';
+    btn.textContent = note;
+    btn.dataset.note = note;
+    btn.onclick = () => {
+      if (selectedNote === note) {
+        selectedNote = null;
+        btn.classList.remove('active');
+      } else {
+        selectedNote = note;
+      }
+      updateDots();
+    };
+    container.appendChild(btn);
+  });
+}
+
+buildNoteButtons();
+renderFretboard();
+</script>
+</body>
+</html>
